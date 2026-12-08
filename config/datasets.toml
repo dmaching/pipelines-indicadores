@@ -1,0 +1,40 @@
+schema_version = 1
+
+# Referencias y títulos verificados en INEbase el 2026-11-19.
+# Las respuestas de la API aún requieren validación en vivo.
+# Se solicitan todas las CCAA: el filtro Canarias se hará en la capa normalizada.
+# El histórico disponible en la base actual no equivale necesariamente a toda
+# la historia publicada. No se empalman bases ni se agregan tasas en la ingesta.
+
+[[datasets]]
+id = "ine_ipc_nacional_base2025"
+provider = "ine"
+table_id = "76125"
+title = "IPC: índices nacionales, general y grupos ECOICOP ver.2 (base 2025)"
+source_url = "https://www.ine.es/jaxiT3/Tabla.htm?t=76125"
+methodology_url = "https://www.ine.es/dyngs/INEbase/operacion.htm?c=Estadistica_C&cid=1254736176802&idp=1254735976607&menu=metodologia"
+frequency = "monthly"
+geography = "España"
+notes = "Conservar las dimensiones: la tabla puede incluir índices y tasas. No usar tasas como deflactor."
+
+[[datasets]]
+id = "ine_ipc_ccaa_base2025"
+provider = "ine"
+table_id = "76136"
+title = "IPC: índices por CCAA, general y grupos ECOICOP ver.2 (base 2025)"
+source_url = "https://www.ine.es/jaxiT3/Tabla.htm?t=76136"
+methodology_url = "https://www.ine.es/dyngs/INEbase/operacion.htm?c=Estadistica_C&cid=1254736176802&idp=1254735976607&menu=metodologia"
+frequency = "monthly"
+geography = "Comunidades autónomas; incluye Canarias. No es detalle insular."
+notes = "No asumir que el índice regional representa diferencias de nivel de precios entre islas."
+
+[[datasets]]
+id = "ine_ipv_ccaa_base2025"
+provider = "ine"
+table_id = "79563"
+title = "IPV: índices por CCAA, general, vivienda nueva y segunda mano (base 2025)"
+source_url = "https://www.ine.es/jaxiT3/Tabla.htm?t=79563"
+methodology_url = "https://www.ine.es/dyngs/INEbase/operacion.htm?c=Estadistica_C&cid=1254736152838&idp=1254735976607&menu=metodologia"
+frequency = "quarterly"
+geography = "Comunidades autónomas; incluye Canarias. No es detalle insular."
+notes = "Sustituye la tabla histórica 25171 (base 2015). No concatenar bases automáticamente. Es compraventa de vivienda libre, no alquiler."
