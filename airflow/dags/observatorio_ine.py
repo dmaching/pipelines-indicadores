@@ -33,16 +33,19 @@ TZ = "Europe/Madrid"
 # El INE publica a las 9:00. Fechas de 2026 comprobadas en su calendario de
 # notas de prensa: IPC definitivo hacia el día 12-15 de cada mes; IPV el
 # 6 de marzo, 8 de junio y 7 de septiembre.
+# Sin filtro de día de la semana: cron combina día del mes y día de la semana
+# con O, así que "10-20 * 1-5" correría todos los laborables de cualquier mes.
+# Los fines de semana no hay publicación y la ejecución solo registra "sin cambios".
 GROUPS = {
     "monthly": (
         "ine_mensual",
-        "0 10 10-20 * 1-5",
-        "Días laborables 10-20 de cada mes, ventana del IPC definitivo.",
+        "0 10 10-20 * *",
+        "Días 10-20 de cada mes, ventana del IPC definitivo.",
     ),
     "quarterly": (
         "ine_trimestral",
-        "0 10 1-15 3,6,9,12 1-5",
-        "Días laborables 1-15 de marzo, junio, septiembre y diciembre, ventana del IPV.",
+        "0 10 1-15 3,6,9,12 *",
+        "Días 1-15 de marzo, junio, septiembre y diciembre, ventana del IPV.",
     ),
 }
 

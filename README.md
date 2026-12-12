@@ -84,8 +84,8 @@ Los DAG nacen pausados. Actívalos en la interfaz o lanza uno a mano con `docker
 
 | DAG | Tablas | Calendario (hora de Madrid) |
 | --- | --- | --- |
-| `ine_mensual` | IPC nacional y por CCAA | 10:00, días laborables 10-20 de cada mes |
-| `ine_trimestral` | IPV por CCAA | 10:00, días laborables 1-15 de marzo, junio, septiembre y diciembre |
+| `ine_mensual` | IPC nacional y por CCAA | 10:00, días 10-20 de cada mes |
+| `ine_trimestral` | IPV por CCAA | 10:00, días 1-15 de marzo, junio, septiembre y diciembre |
 
 ```
 fetch (una tarea por tabla) → resumen → hay_novedades → anunciar ⇒ Asset observatorio_raw_<dag>
@@ -94,7 +94,7 @@ fetch (una tarea por tabla) → resumen → hay_novedades → anunciar ⇒ Asset
 Decisiones:
 
 - **Un DAG por frecuencia, generado desde el catálogo.** Añadir una tabla a `datasets.toml` la incorpora al DAG de su frecuencia. Una frecuencia sin DAG asignado produce un error de carga visible en la interfaz, no una tabla olvidada.
-- **Ventanas, no fechas exactas.** El INE publica a las 9:00 y fija los días cada año (2026: IPV el 6 de marzo, 8 de junio y 7 de septiembre; IPC definitivo hacia el 12-15 de cada mes). Como RAW se deduplica por SHA-256, ejecutar de más solo deja un manifiesto con `new_content=false`; no hace falta mantener el calendario a mano.
+- **Ventanas, no fechas exactas.** El INE publica a las 9:00 y fija los días cada año (2026: IPV el 6 de marzo, 8 de junio y 7 de septiembre; IPC definitivo hacia el 12-15 de cada mes). Como RAW se deduplica por SHA-256, ejecutar de más solo deja un manifiesto con `new_content=false`; no hace falta mantener el calendario a mano. No se filtra por día de la semana: cron combina día del mes y día de la semana con O, y `10-20 * 1-5` se ejecutaría todos los laborables del año.
 - **Mapeo dinámico** (`fetch.expand`): una instancia por tabla, con reintentos y logs propios.
 - **Short-circuit y Assets.** Si nada cambió, `anunciar` se omite y no se emite evento. Cuando hay datos nuevos, el evento del Asset lleva en `extra` las tablas y rutas RAW. La futura transformación (dbt) se programará sobre ese Asset: se ejecutará por datos, no por calendario.
 - **Fallos.** `ingest()` reintenta errores transitorios en segundos; Airflow añade 2 reintentos a 20 minutos para caídas largas. Si una tabla falla, la ejecución queda fallida y no se anuncia nada; la siguiente ejecución de la ventana lo intenta de nuevo sin perder datos.
