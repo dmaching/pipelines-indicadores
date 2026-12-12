@@ -6,7 +6,7 @@ Pipelines de datos económicos oficiales para Observatorio Económico. Foco inic
 
 Primera versión local: conector RAW de tablas del INE, catálogo inicial y pruebas sin red. Los títulos e identificadores se contrastaron con INEbase el 19/11/2026. **La descarga real todavía no está validada**: desde el entorno de desarrollo falla la resolución DNS de servicios.ine.es. Las respuestas de las pruebas son sintéticas.
 
-ISTAC será la siguiente incorporación: su documentación está localizada, pero aún no hay un conector ni un conjunto de datos ISTAC configurado. Tampoco hay todavía normalización, base de datos, dashboards ni automatización de descargas.
+ISTAC será la siguiente incorporación: su documentación está localizada, pero aún no hay un conector ni un conjunto de datos ISTAC configurado. Las descargas pueden programarse con Airflow (ver «Orquestación con Airflow»). Todavía no hay normalización, base de datos ni dashboards.
 
 ## Ejecutar
 
@@ -69,7 +69,41 @@ Añadir conjuntos por una pregunta concreta, no descargar todo el organismo indi
 3. Normalizar las series necesarias para comparar vivienda e inflación.
 4. Incorporar salarios, alquileres, pensiones y otras fuentes cuando un análisis lo requiera.
 
-No se ha elegido todavía un orquestador. Las ejecuciones son manuales. Evaluaremos automatización técnica según la frecuencia de las fuentes y la necesidad de conservar revisiones, independientemente del ritmo de publicación.
+## Orquestación con Airflow
+
+Orquestador: Apache Airflow 3 en local con Docker (`airflow/`). La CLI sigue funcionando igual; Airflow y la CLI llaman a la misma lógica (`observatorio/tasks.py`), que no importa Airflow y se prueba con `unittest`.
+
+```powershell
+cd airflow
+copy .env.example .env      # cambia AIRFLOW_JWT_SECRET
+mkdir logs
+docker compose up -d        # http://localhost:8080, sin login
+```
+
+Los DAG nacen pausados. Actívalos en la interfaz o lanza uno a mano con `docker compose exec airflow-scheduler airflow dags trigger ine_trimestral`. Las descargas se guardan en `../data` (o en `OBSERVATORIO_DATA_DIR`), igual que con la CLI.
+
+| DAG | Tablas | Calendario (hora de Madrid) |
+| --- | --- | --- |
+| `ine_mensual` | IPC nacional y por CCAA | 10:00, días laborables 10-20 de cada mes |
+| `ine_trimestral` | IPV por CCAA | 10:00, días laborables 1-15 de marzo, junio, septiembre y diciembre |
+
+```
+fetch (una tarea por tabla) → resumen → hay_novedades → anunciar ⇒ Asset observatorio_raw_<dag>
+```
+
+Decisiones:
+
+- **Un DAG por frecuencia, generado desde el catálogo.** Añadir una tabla a `datasets.toml` la incorpora al DAG de su frecuencia. Una frecuencia sin DAG asignado produce un error de carga visible en la interfaz, no una tabla olvidada.
+- **Ventanas, no fechas exactas.** El INE publica a las 9:00 y fija los días cada año (2026: IPV el 6 de marzo, 8 de junio y 7 de septiembre; IPC definitivo hacia el 12-15 de cada mes). Como RAW se deduplica por SHA-256, ejecutar de más solo deja un manifiesto con `new_content=false`; no hace falta mantener el calendario a mano.
+- **Mapeo dinámico** (`fetch.expand`): una instancia por tabla, con reintentos y logs propios.
+- **Short-circuit y Assets.** Si nada cambió, `anunciar` se omite y no se emite evento. Cuando hay datos nuevos, el evento del Asset lleva en `extra` las tablas y rutas RAW. La futura transformación (dbt) se programará sobre ese Asset: se ejecutará por datos, no por calendario.
+- **Fallos.** `ingest()` reintenta errores transitorios en segundos; Airflow añade 2 reintentos a 20 minutos para caídas largas. Si una tabla falla, la ejecución queda fallida y no se anuncia nada; la siguiente ejecución de la ventana lo intenta de nuevo sin perder datos.
+- **`catchup=False` y `max_active_runs=1`.** La API devuelve el histórico completo, así que no hay huecos que rellenar; y el MVP asume un único escritor por directorio de datos.
+- **Imagen oficial sin construir.** El paquete no tiene dependencias, así que se monta como volumen. LocalExecutor sin Celery ni Redis: sobra para este volumen.
+
+El `docker-compose.yaml` es solo para desarrollo local: no pide login y publica el puerto únicamente en `127.0.0.1`.
+
+Comprobado en un entorno sin acceso al INE (respuesta simulada): dos ejecuciones seguidas de `ine_trimestral` con Airflow 3.4.1. La primera guarda la tabla y emite el Asset; la segunda registra «sin cambios» y omite `anunciar`. `tests/test_dags.py` valida la estructura de los DAG cuando Airflow está instalado; sin Airflow se omite.
 
 ## Referencias oficiales
 
