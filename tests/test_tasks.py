@@ -1,12 +1,13 @@
 """Unidades de orquestación sin Airflow ni red."""
 
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
+
+from test_ingest import CATALOG, fixture
 
 from observatorio.ingest import Response
 from observatorio.tasks import IngestError, fetch_dataset, summarize
-from test_ingest import CATALOG, fixture
 
 DATASET = "ine_ipc_nacional_base2025"
 

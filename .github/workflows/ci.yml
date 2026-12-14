@@ -1,0 +1,149 @@
+# Integración continua de pipelines-indicadores.
+#
+# Se ejecuta en cada push a main y en cada pull request. Ningún paso usa red
+# hacia el INE ni secretos: las pruebas trabajan con respuestas sintéticas.
+#
+# Piezas preparadas para crecer sin tocar este archivo:
+# - Un DAG nuevo en airflow/dags/ queda cubierto por test_no_import_errors.
+# - Una tabla nueva en config/datasets.toml se valida al cargar el catálogo.
+# - El proyecto dbt (transform/) se compila y prueba en cuanto exista
+#   transform/dbt_project.yml. Contrato en el README («Integración continua»).
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AIRFLOW_VERSION: "3.4.1"
+  # Misma versión de Python que la imagen de docker-compose.yaml.
+  AIRFLOW_PYTHON: "3.12"
+
+jobs:
+  lint:
+    name: Lint (ruff y actionlint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install ruff actionlint-py
+      - name: ruff (reglas en pyproject.toml)
+        run: ruff check --output-format=github .
+      - name: actionlint (los propios workflows)
+        run: actionlint
+
+  tests:
+    name: Pruebas (Python ${{ matrix.python }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        # 3.11: mínimo declarado en pyproject. 3.14: el Python del equipo local.
+        python: ["3.11", "3.13", "3.14"]
+        include:
+          # El equipo local es Windows: rutas, renombrados y bloqueos difieren.
+          - os: windows-latest
+            python: "3.14"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Catálogo
+        run: python -m observatorio list
+      - name: Pruebas unitarias (sin Airflow, sin red)
+        run: python -m unittest discover -s tests -v
+
+  dags:
+    name: DAG con Airflow
+    runs-on: ubuntu-latest
+    env:
+      REQUIRE_AIRFLOW: "1"
+      AIRFLOW_HOME: ${{ github.workspace }}/.airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: ${{ github.workspace }}/airflow/dags
+      PYTHONPATH: ${{ github.workspace }}
+      OBSERVATORIO_HOME: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.AIRFLOW_PYTHON }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Instalar Airflow con las restricciones oficiales
+        run: |
+          pip install "apache-airflow==${AIRFLOW_VERSION}" \
+            --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${AIRFLOW_PYTHON}.txt"
+      - name: Base de datos de metadatos (SQLite efímera)
+        run: airflow db migrate
+      - name: Pruebas, incluidas las de DAG
+        run: python -m unittest discover -s tests -v
+      - name: Errores de importación según Airflow (parseo local de airflow/dags)
+        # El comando sale con 0 aunque haya errores: se decide leyendo el JSON.
+        run: |
+          airflow dags list --local --output table
+          airflow dags list-import-errors --local --output json | tee import-errors.json
+          python -c "import json,sys; e=json.load(open('import-errors.json')); sys.exit(1 if e else 0)"
+
+  compose:
+    name: docker compose config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validar airflow/docker-compose.yaml
+        working-directory: airflow
+        env:
+          AIRFLOW_JWT_SECRET: solo-para-validar-en-ci
+        run: docker compose config --quiet
+
+  dbt:
+    name: dbt build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: ¿Existe el proyecto dbt?
+        id: detect
+        shell: bash
+        run: |
+          if [ -f transform/dbt_project.yml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=dbt::transform/dbt_project.yml no existe todavía; se omite dbt build."
+          fi
+      - if: steps.detect.outputs.present == 'true'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Instalar dbt
+        if: steps.detect.outputs.present == 'true'
+        working-directory: transform
+        run: |
+          if [ -f requirements.txt ]; then
+            pip install -r requirements.txt
+          else
+            pip install dbt-core dbt-duckdb
+          fi
+      - name: dbt deps, parse y build (target ci)
+        if: steps.detect.outputs.present == 'true'
+        working-directory: transform
+        env:
+          DBT_PROFILES_DIR: ${{ github.workspace }}/transform
+        run: |
+          dbt deps
+          dbt parse --target ci
+          dbt build --target ci

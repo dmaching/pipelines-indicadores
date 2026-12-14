@@ -1,14 +1,13 @@
 """Descargas inmutables por contenido y un manifiesto por intento."""
 
-from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
-import socket
-from tempfile import NamedTemporaryFile
 import time
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
@@ -54,7 +53,7 @@ def download(url: str, *, attempts: int = 3, timeout: int = 30) -> Response:
             if retry_after and (not retry_after.isdigit() or int(retry_after) > 10):
                 raise
             time.sleep(max(2 ** attempt, int(retry_after or 0)))
-        except (URLError, TimeoutError, socket.timeout):
+        except (URLError, TimeoutError):
             if attempt == attempts - 1:
                 raise
             time.sleep(2 ** attempt)
@@ -100,14 +99,14 @@ def write_once(path: Path, body: bytes) -> bool:
         return True
     except FileExistsError:
         if path.read_bytes() != body:
-            raise ValueError(f"Contenido previo incompatible: {path}")
+            raise ValueError(f"Contenido previo incompatible: {path}") from None
         return False
     finally:
         temporary.unlink(missing_ok=True)
 
 
 def ingest(dataset: Dataset, root: Path, *, fetcher=download) -> dict:
-    started = datetime.now(timezone.utc)
+    started = datetime.now(UTC)
     run_id = started.strftime("%Y%m%dT%H%M%S%fZ") + "_" + uuid4().hex
     code_hash = hashlib.sha256()
     for path in sorted(Path(__file__).parent.glob("*.py")):
@@ -148,7 +147,7 @@ def ingest(dataset: Dataset, root: Path, *, fetcher=download) -> dict:
         record.update({"status": "succeeded", "raw_path": relative.as_posix(), "new_content": created})
     except Exception as error:
         record["error"] = f"{type(error).__name__}: {error}"
-    record["finished_at"] = datetime.now(timezone.utc).isoformat()
+    record["finished_at"] = datetime.now(UTC).isoformat()
     manifest = root / "runs" / f"{run_id}.json"
     write_once(manifest, (json.dumps(record, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     return record

@@ -1,14 +1,17 @@
 """Estructura de los DAG. Se omite si Airflow no está instalado."""
 
 import os
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
 try:
     from airflow.dag_processing.dagbag import DagBag
 except ImportError:  # Airflow es opcional fuera del contenedor
+    # En CI (REQUIRE_AIRFLOW=1) una omisión silenciosa daría un check verde falso.
+    if os.environ.get("REQUIRE_AIRFLOW") == "1":
+        raise
     DagBag = None
 
 
@@ -42,6 +45,7 @@ class DagStructureTests(unittest.TestCase):
     def test_runs_only_inside_publication_windows(self):
         from datetime import datetime
         from zoneinfo import ZoneInfo
+
         from croniter import croniter
 
         madrid = ZoneInfo("Europe/Madrid")

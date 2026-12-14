@@ -7,3 +7,15 @@ dependencies = []
 
 [tool.uv]
 package = false
+
+[tool.ruff]
+target-version = "py311"
+line-length = 125
+
+[tool.ruff.lint]
+# Errores reales (F), estilo básico (E, W), orden de imports (I),
+# sintaxis moderna (UP) y fallos habituales (B).
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["observatorio"]
