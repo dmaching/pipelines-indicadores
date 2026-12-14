@@ -1,8 +1,8 @@
 """CLI: python -m observatorio list | fetch DATASET [DATASET ...] | fetch --all."""
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from .ingest import ingest
 from .registry import load_catalog

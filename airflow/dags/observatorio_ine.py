@@ -14,8 +14,8 @@ como la capa RAW se deduplica por SHA-256, ejecutar de más solo deja un
 manifiesto con new_content=false. Así no hay que mantener el calendario a mano.
 """
 
-from datetime import datetime, timedelta
 import os
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from airflow.sdk import Asset, dag, task

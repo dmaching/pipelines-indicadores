@@ -1,9 +1,9 @@
 """Catálogo declarativo. No necesita conexión para listar o validar."""
 
-from dataclasses import dataclass
-from pathlib import Path
 import re
 import tomllib
+from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 

@@ -105,6 +105,41 @@ El `docker-compose.yaml` es solo para desarrollo local: no pide login y publica 
 
 Comprobado en un entorno sin acceso al INE (respuesta simulada): dos ejecuciones seguidas de `ine_trimestral` con Airflow 3.4.1. La primera guarda la tabla y emite el Asset; la segunda registra «sin cambios» y omite `anunciar`. `tests/test_dags.py` valida la estructura de los DAG cuando Airflow está instalado; sin Airflow se omite.
 
+## Integración continua
+
+GitHub Actions (`.github/workflows/ci.yml`) se ejecuta en cada push a `main` y en cada pull request. No usa red hacia el INE ni secretos.
+
+| Job | Qué comprueba |
+| --- | --- |
+| Lint | `ruff check` con las reglas de `pyproject.toml` y `actionlint` sobre los workflows |
+| Pruebas | `unittest` con Python 3.11 (mínimo), 3.13 y 3.14 en Ubuntu, y 3.14 en Windows |
+| DAG | Airflow 3.4.1 con sus restricciones oficiales y Python 3.12 (el de la imagen): pruebas de DAG y errores de importación de `airflow/dags` |
+| docker compose | `docker compose config` del entorno local de Airflow |
+| dbt | `dbt build` en cuanto exista `transform/dbt_project.yml`; mientras no exista, se omite con un aviso |
+
+Lo que entra sin tocar el workflow:
+
+- **DAG nuevos.** Cualquier archivo de `airflow/dags/` se parsea; un error de importación hace fallar el check. Si se añade un DAG, actualizar `test_one_dag_per_frequency`.
+- **Tablas nuevas.** `python -m observatorio list` carga y valida el catálogo en todas las versiones de Python.
+- **Pruebas de DAG obligatorias en CI.** Con `REQUIRE_AIRFLOW=1`, si Airflow no se instala la prueba falla en vez de omitirse.
+
+Contrato para `transform/` (dbt), para que el job se active solo:
+
+1. `transform/dbt_project.yml`.
+2. `transform/profiles.yml` con un target `ci` que no necesite credenciales (por ejemplo DuckDB en memoria o en un archivo dentro de `transform/`).
+3. Datos de entrada para CI que no dependan de la red: seeds o fixtures sintéticos, igual que las pruebas de ingesta. Un `dbt build` contra RAW real no es reproducible en CI.
+4. Opcional: `transform/requirements.txt` con versiones fijadas de `dbt-core` y `dbt-duckdb`. Sin él se instala la última versión.
+
+Cuando lleguen GCS y BigQuery, sus pruebas de integración necesitarán credenciales: irán en un job aparte con Workload Identity Federation, no con claves JSON guardadas como secreto.
+
+Para lanzar lo mismo en local antes de subir:
+
+```powershell
+pip install ruff
+ruff check .
+python -m unittest discover -s tests -v
+```
+
 ## Referencias oficiales
 
 - [INE: referencia de la API JSON](https://www.ine.es/dyngs/DAB/es/index.htm?cid=1100).
