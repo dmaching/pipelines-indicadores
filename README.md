@@ -147,4 +147,4 @@ python -m unittest discover -s tests -v
 - [ISTAC: documentación de APIs y metadatos](https://www.gobiernodecanarias.org/istac/datos-abiertos/documentacion-api/index.html).
 - [ISTAC: catálogo de datos y metadatos](https://www.gobiernodecanarias.org/istac/datos-abiertos/catalogo-datos-metadatos/).
 
-No se asigna una licencia al código sin decisión del propietario. Los datos conservan las condiciones de su fuente; su acceso público no implica ausencia de condiciones de reutilización.
+El código se publica bajo licencia MIT (`LICENSE`). Los datos descargados conservan las condiciones de su fuente; su acceso público no implica ausencia de condiciones de reutilización.

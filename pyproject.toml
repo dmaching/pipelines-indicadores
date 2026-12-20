@@ -3,6 +3,8 @@ name = "observatorio-economico"
 version = "0.1.0"
 description = "Descargas trazables de datos económicos oficiales"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = []
 
 [tool.uv]
