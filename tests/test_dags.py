@@ -26,7 +26,7 @@ class DagStructureTests(unittest.TestCase):
         self.assertEqual(self.bag.import_errors, {})
 
     def test_one_dag_per_frequency(self):
-        self.assertEqual(set(self.bag.dag_ids), {"ine_mensual", "ine_trimestral"})
+        self.assertEqual(set(self.bag.dag_ids), {"ine_mensual", "ine_trimestral", "mercado_anual"})
 
     def test_task_chain(self):
         dag = self.bag.dags["ine_trimestral"]
@@ -37,8 +37,13 @@ class DagStructureTests(unittest.TestCase):
         self.assertFalse(dag.catchup)
         self.assertEqual(dag.max_active_runs, 1)
 
+    def test_mercado_downloads_before_report(self):
+        dag = self.bag.dags["mercado_anual"]
+        self.assertEqual(dag.get_task("informe").upstream_task_ids, {"descargar"})
+        self.assertEqual(dag.timetable._expression, "0 8 3 1 *")
+
     def test_schedules_in_madrid_time(self):
-        for dag_id in ("ine_mensual", "ine_trimestral"):
+        for dag_id in ("ine_mensual", "ine_trimestral", "mercado_anual"):
             timetable = self.bag.dags[dag_id].timetable
             self.assertEqual(str(timetable._timezone.name), "Europe/Madrid")
 
