@@ -38,3 +38,17 @@ methodology_url = "https://www.ine.es/dyngs/INEbase/operacion.htm?c=Estadistica_
 frequency = "quarterly"
 geography = "Comunidades autónomas; incluye Canarias. No es detalle insular."
 notes = "Sustituye la tabla histórica 25171 (base 2015). No concatenar bases automáticamente. Es compraventa de vivienda libre, no alquiler."
+
+# ISTAC: respuesta real comprobada el 2026-12-28 desde un navegador (versión 1.27,
+# 64 territorios, 5 medidas, 5 antigüedades y 126 trimestres).
+
+[[datasets]]
+id = "istac_valor_tasado_vivienda_libre"
+provider = "istac"
+table_id = "E20007A_000002"
+title = "Valor tasado medio de vivienda libre, por antigüedad (euros/m²)"
+source_url = "https://www3.gobiernodecanarias.org/istac/statistical-visualizer/visualizer/data.html?resourceType=dataset&agencyId=ISTAC&resourceId=E20007A_000002"
+methodology_url = "https://www.gobiernodecanarias.org/istac/operaciones/E20007A.html"
+frequency = "quarterly"
+geography = "España, comunidades autónomas y provincias. No es detalle insular."
+notes = "Estadística del Ministerio de Vivienda, republicada por el ISTAC. Desde 1995-Q1. Es valor de tasación, no precio de compraventa ni de anuncio. Total: ANTIGUEDAD=_T; los cortes de 2 y 5 años no se empalman. MEDIDAS mezcla euros/m² y variaciones: para niveles, VIVIENDA__VALOR_TASADO."

@@ -1,7 +1,7 @@
-"""DAG de ingesta RAW del INE, uno por frecuencia de publicación.
+"""DAG de ingesta RAW de fuentes oficiales, uno por fuente y frecuencia.
 
 Se generan a partir de config/datasets.toml: añadir una tabla al catálogo la
-incorpora al DAG de su frecuencia sin tocar este archivo.
+incorpora al DAG de su fuente y frecuencia sin tocar este archivo.
 
 Flujo de cada DAG:
     fetch (una tarea por tabla, mapeo dinámico)
@@ -9,7 +9,8 @@ Flujo de cada DAG:
       -> hay_novedades (short-circuit: corta si nada cambió)
       -> anunciar (emite un Asset para que la transformación se dispare por datos)
 
-Calendario: ventanas en vez de fechas exactas. El INE fija el día cada año;
+Calendario: ventanas en vez de fechas exactas. El INE fija el día cada año y
+el ISTAC no anuncia cuándo actualiza cada tabla;
 como la capa RAW se deduplica por SHA-256, ejecutar de más solo deja un
 manifiesto con new_content=false. Así no hay que mantener el calendario a mano.
 """
@@ -29,7 +30,7 @@ CATALOG = Path(os.environ.get("OBSERVATORIO_CATALOG", HOME / "config" / "dataset
 DATA_DIR = Path(os.environ.get("OBSERVATORIO_DATA_DIR", HOME / "data"))
 TZ = "Europe/Madrid"
 
-# frecuencia del catálogo -> (dag_id, cron en hora de Madrid, justificación)
+# (fuente, frecuencia) del catálogo -> (dag_id, cron en hora de Madrid, justificación)
 # El INE publica a las 9:00. Fechas de 2026 comprobadas en su calendario de
 # notas de prensa: IPC definitivo hacia el día 12-15 de cada mes; IPV el
 # 6 de marzo, 8 de junio y 7 de septiembre.
@@ -37,15 +38,23 @@ TZ = "Europe/Madrid"
 # con O, así que "10-20 * 1-5" correría todos los laborables de cualquier mes.
 # Los fines de semana no hay publicación y la ejecución solo registra "sin cambios".
 GROUPS = {
-    "monthly": (
+    ("ine", "monthly"): (
         "ine_mensual",
         "0 10 10-20 * *",
         "Días 10-20 de cada mes, ventana del IPC definitivo.",
     ),
-    "quarterly": (
+    ("ine", "quarterly"): (
         "ine_trimestral",
         "0 10 1-15 3,6,9,12 *",
         "Días 1-15 de marzo, junio, septiembre y diciembre, ventana del IPV.",
+    ),
+    # El dato es trimestral, pero llega sin fecha fija: la tabla marca su próxima
+    # versión como «no programada», 2026-Q2 se cargó el 25 de septiembre y el
+    # Ministerio aplazó 2026-Q3. Se mira cada lunes; solo avisa si hay cambios.
+    ("istac", "quarterly"): (
+        "istac_trimestral",
+        "0 10 * * 1",
+        "Lunes: datos trimestrales del ISTAC, que se publican sin fecha fija.",
     ),
 }
 
@@ -63,7 +72,7 @@ def raw_asset(dag_id: str) -> Asset:
     return Asset(name=f"observatorio_raw_{dag_id}", group="observatorio")
 
 
-def build_dag(dag_id: str, cron: str, why: str, dataset_ids: list[str]):
+def build_dag(provider: str, dag_id: str, cron: str, why: str, dataset_ids: list[str]):
     asset = raw_asset(dag_id)
 
     @dag(
@@ -74,7 +83,7 @@ def build_dag(dag_id: str, cron: str, why: str, dataset_ids: list[str]):
         catchup=False,  # la API devuelve el histórico completo; no hay huecos que rellenar
         max_active_runs=1,  # el MVP asume un único escritor por directorio de datos
         default_args=DEFAULT_ARGS,
-        tags=["ine", "raw", "observatorio"],
+        tags=[provider, "raw", "observatorio"],
         doc_md=__doc__,
     )
     def ingest_dag():
@@ -104,17 +113,18 @@ def build_dag(dag_id: str, cron: str, why: str, dataset_ids: list[str]):
     return ingest_dag()
 
 
-def _by_frequency() -> dict[str, list[str]]:
-    groups: dict[str, list[str]] = {}
+def _by_group() -> dict[tuple[str, str], list[str]]:
+    groups: dict[tuple[str, str], list[str]] = {}
     for item in load_catalog(CATALOG).values():
-        if item.frequency not in GROUPS:
+        key = (item.provider, item.frequency)
+        if key not in GROUPS:
             # Falla en la carga del DAG (visible en la interfaz) en vez de
             # dejar una tabla del catálogo sin programar en silencio.
-            raise ValueError(f"Frecuencia sin DAG asignado: {item.frequency} ({item.id})")
-        groups.setdefault(item.frequency, []).append(item.id)
+            raise ValueError(f"Fuente y frecuencia sin DAG asignado: {key} ({item.id})")
+        groups.setdefault(key, []).append(item.id)
     return groups
 
 
-for _frequency, _ids in _by_frequency().items():
-    _dag_id, _cron, _why = GROUPS[_frequency]
-    globals()[_dag_id] = build_dag(_dag_id, _cron, _why, _ids)
+for _key, _ids in _by_group().items():
+    _dag_id, _cron, _why = GROUPS[_key]
+    globals()[_dag_id] = build_dag(_key[0], _dag_id, _cron, _why, _ids)

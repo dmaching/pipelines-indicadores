@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import os
 import time
 from dataclasses import asdict, dataclass
@@ -82,6 +83,51 @@ def validate_ine(body: bytes) -> dict[str, int]:
     return {"series": len(payload), "observations": observations}
 
 
+def validate_istac(body: bytes, table_id: str) -> dict[str, int | str]:
+    """Valida forma mínima de un dataset de la API de recursos estadísticos.
+
+    Las observaciones son un texto con una celda por combinación de dimensiones,
+    en el orden de estas y separadas por « | »; las que faltan van vacías. Si el
+    número de celdas no cuadra, los valores no se pueden asignar a su periodo.
+    """
+    payload = json.loads(body)
+    if not isinstance(payload, dict) or payload.get("id") != table_id:
+        raise ValueError(f"ISTAC: se esperaba el dataset {table_id}")
+    try:
+        sizes = {}
+        for dimension in payload["data"]["dimensions"]["dimension"]:
+            representations = dimension["representations"]
+            codes = [item["code"] for item in representations["representation"]]
+            if not codes or len(codes) != representations["total"]:
+                raise ValueError(f"ISTAC: dimensión incompleta: {dimension['dimensionId']}")
+            sizes[dimension["dimensionId"]] = len(codes)
+        cells = payload["data"]["observations"].split(" | ")
+        version = payload["urn"]
+    except (KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f"ISTAC: estructura inesperada ({type(error).__name__}: {error})") from error
+    if "TIME_PERIOD" not in sizes:
+        raise ValueError("ISTAC: dataset sin dimensión TIME_PERIOD")
+    if len(cells) != math.prod(sizes.values()):
+        raise ValueError(f"ISTAC: {len(cells)} celdas para {math.prod(sizes.values())} combinaciones")
+    observations = sum(1 for cell in cells if _is_number(cell))
+    if not observations:
+        raise ValueError("ISTAC: respuesta sin observaciones numéricas")
+    return {"series": len(cells) // sizes["TIME_PERIOD"], "observations": observations, "source_version": version}
+
+
+def _is_number(text: str) -> bool:
+    try:
+        return math.isfinite(float(text))
+    except ValueError:
+        return False
+
+
+def validate(dataset: Dataset, body: bytes) -> dict[str, int | str]:
+    if dataset.provider == "istac":
+        return validate_istac(body, dataset.table_id)
+    return validate_ine(body)
+
+
 def write_once(path: Path, body: bytes) -> bool:
     """Publica sin sobrescribir; detecta archivos previos corruptos."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -136,7 +182,7 @@ def ingest(dataset: Dataset, root: Path, *, fetcher=download) -> dict:
         try:
             if response.status != 200:
                 raise ValueError(f"Estado HTTP inesperado: {response.status}")
-            record["validation"] = validate_ine(response.body)
+            record["validation"] = validate(dataset, response.body)
         except (ValueError, TypeError) as error:
             quarantine = Path("quarantine") / dataset.provider / dataset.id / f"{digest}.bin"
             write_once(root / quarantine, response.body)

@@ -4,9 +4,9 @@ Pipelines de datos económicos oficiales para Observatorio Económico. Foco inic
 
 ## Estado
 
-Primera versión local: conector RAW de tablas del INE, catálogo inicial y pruebas sin red. Los títulos e identificadores se contrastaron con INEbase el 19/11/2026. **La descarga real todavía no está validada**: desde el entorno de desarrollo falla la resolución DNS de servicios.ine.es. Las respuestas de las pruebas son sintéticas.
+Primera versión local: conectores RAW de tablas del INE y del ISTAC, catálogo inicial y pruebas sin red. Los títulos e identificadores se contrastaron con INEbase el 19/11/2026. **La descarga real todavía no está validada**: desde el entorno de desarrollo falla la resolución DNS de servicios.ine.es. Las respuestas de las pruebas son sintéticas.
 
-ISTAC será la siguiente incorporación: su documentación está localizada, pero aún no hay un conector ni un conjunto de datos ISTAC configurado. Las descargas pueden programarse con Airflow (ver «Orquestación con Airflow»). Todavía no hay normalización, base de datos ni dashboards.
+El conector del ISTAC se añadió el 28/12/2026 con una tabla, el valor tasado de la vivienda. La respuesta real de su API se comprobó desde un navegador; la descarga con este código está pendiente de validar. Las descargas pueden programarse con Airflow (ver «Orquestación con Airflow»). Todavía no hay normalización, base de datos ni dashboards.
 
 ## Ejecutar
 
@@ -29,15 +29,20 @@ La CLI devuelve código 1 si alguna descarga falla y continúa con los demás co
 
 ## Catálogo inicial
 
-| Identificador | Tabla INE | Frecuencia |
+| Identificador | Tabla | Frecuencia |
 | --- | --- | --- |
 | `ine_ipc_nacional_base2025` | [76125: IPC nacional, general y grupos ECOICOP ver.2](https://www.ine.es/jaxiT3/Tabla.htm?t=76125) | Mensual |
 | `ine_ipc_ccaa_base2025` | [76136: IPC por comunidades autónomas](https://www.ine.es/jaxiT3/Tabla.htm?t=76136) | Mensual |
 | `ine_ipv_ccaa_base2025` | [79563: IPV por comunidades autónomas](https://www.ine.es/jaxiT3/Tabla.htm?t=79563) | Trimestral |
+| `istac_valor_tasado_vivienda_libre` | [E20007A_000002: valor tasado de vivienda libre, euros/m²](https://www3.gobiernodecanarias.org/istac/statistical-visualizer/visualizer/data.html?resourceType=dataset&agencyId=ISTAC&resourceId=E20007A_000002) | Trimestral |
 
-Se pide el histórico disponible de cada tabla, sin `nult` y con `tip=AM`. Se conservan todas sus series y metadatos recibidos; el filtro Canarias corresponde a una fase posterior. Cada catálogo recoge fuente, metodología, ámbito, frecuencia y advertencias.
+Del INE se pide el histórico disponible de cada tabla, sin `nult` y con `tip=AM`. Se conservan todas sus series y metadatos recibidos; el filtro Canarias corresponde a una fase posterior. Cada catálogo recoge fuente, metodología, ámbito, frecuencia y advertencias.
 
 La antigua tabla IPV 25171 aparece como histórica y remite a 79563, base 2025. El histórico de una tabla actual no garantiza toda la historia de la operación. No se unen bases ni se interpretan unidades automáticamente.
+
+Del ISTAC se pide la última versión de la tabla completa, sin metadatos (`fields=-metadata`): la API los devuelve en orden distinto en cada petición y cada descarga parecería una revisión. La versión de los datos queda en `urn` y en el manifiesto (`source_version`). La validación exige que haya una celda por cada combinación de dimensiones.
+
+La estadística de valor tasado la elabora el Ministerio de Vivienda; el ISTAC la republica. Llega a provincias, no a islas, y mide tasaciones, no precios de compraventa.
 
 ## Conservación y trazabilidad
 
@@ -65,7 +70,7 @@ GitHub guarda código, catálogo y documentación. `data/` queda fuera de Git. D
 Añadir conjuntos por una pregunta concreta, no descargar todo el organismo indiscriminadamente. Verificar identificadores, cobertura, unidades, revisiones, condiciones de reutilización y costes si los hubiera. Conservar metadatos y códigos junto con las observaciones.
 
 1. Validar las tres primeras descargas del INE en un entorno con acceso a la API.
-2. Incorporar un conjunto insular del ISTAC, empezando por población o turismo, con paginación y metadatos comprobados. No reutilizar a ciegas la estructura JSON del INE.
+2. Validar la descarga del ISTAC e incorporar un conjunto insular, empezando por población o turismo.
 3. Normalizar las series necesarias para comparar vivienda e inflación.
 4. Incorporar salarios, alquileres, pensiones y otras fuentes cuando un análisis lo requiera.
 
@@ -86,6 +91,7 @@ Los DAG nacen pausados. Actívalos en la interfaz o lanza uno a mano con `docker
 | --- | --- | --- |
 | `ine_mensual` | IPC nacional y por CCAA | 10:00, días 10-20 de cada mes |
 | `ine_trimestral` | IPV por CCAA | 10:00, días 1-15 de marzo, junio, septiembre y diciembre |
+| `istac_trimestral` | Valor tasado de la vivienda | 10:00, cada lunes |
 | `mercado_anual` | Precios bursátiles e informe | 8:00, 3 de enero |
 
 ```
@@ -94,8 +100,9 @@ fetch (una tarea por tabla) → resumen → hay_novedades → anunciar ⇒ Asset
 
 Decisiones:
 
-- **Un DAG por frecuencia, generado desde el catálogo.** Añadir una tabla a `datasets.toml` la incorpora al DAG de su frecuencia. Una frecuencia sin DAG asignado produce un error de carga visible en la interfaz, no una tabla olvidada.
+- **Un DAG por fuente y frecuencia, generado desde el catálogo.** Añadir una tabla a `datasets.toml` la incorpora al DAG que le toca. Una combinación sin DAG asignado produce un error de carga visible en la interfaz, no una tabla olvidada.
 - **Ventanas, no fechas exactas.** El INE publica a las 9:00 y fija los días cada año (2026: IPV el 6 de marzo, 8 de junio y 7 de septiembre; IPC definitivo hacia el 12-15 de cada mes). Como RAW se deduplica por SHA-256, ejecutar de más solo deja un manifiesto con `new_content=false`; no hace falta mantener el calendario a mano. No se filtra por día de la semana: cron combina día del mes y día de la semana con O, y `10-20 * 1-5` se ejecutaría todos los laborables del año.
+- **ISTAC, cada lunes.** El dato es trimestral, pero la tabla no tiene fecha de actualización anunciada y el Ministerio aplazó la publicación del tercer trimestre de 2026. Una consulta semanal de unos 2 MB lo detecta sin mantener un calendario; las semanas sin cambios no guardan otra copia ni avisan.
 - **Mapeo dinámico** (`fetch.expand`): una instancia por tabla, con reintentos y logs propios.
 - **Short-circuit y Assets.** Si nada cambió, `anunciar` se omite y no se emite evento. Cuando hay datos nuevos, el evento del Asset lleva en `extra` las tablas y rutas RAW. La futura transformación (dbt) se programará sobre ese Asset: se ejecutará por datos, no por calendario.
 - **Fallos.** `ingest()` reintenta errores transitorios en segundos; Airflow añade 2 reintentos a 20 minutos para caídas largas. Si una tabla falla, la ejecución queda fallida y no se anuncia nada; la siguiente ejecución de la ventana lo intenta de nuevo sin perder datos.
@@ -147,7 +154,7 @@ GitHub Actions (`.github/workflows/ci.yml`) se ejecuta en cada push a `main` y e
 
 Lo que entra sin tocar el workflow:
 
-- **DAG nuevos.** Cualquier archivo de `airflow/dags/` se parsea; un error de importación hace fallar el check. Si se añade un DAG, actualizar `test_one_dag_per_frequency`.
+- **DAG nuevos.** Cualquier archivo de `airflow/dags/` se parsea; un error de importación hace fallar el check. Si se añade un DAG, actualizar `test_one_dag_per_source_and_frequency`.
 - **Tablas nuevas.** `python -m observatorio list` carga y valida el catálogo en todas las versiones de Python.
 - **Pruebas de DAG obligatorias en CI.** Con `REQUIRE_AIRFLOW=1`, si Airflow no se instala la prueba falla en vez de omitirse.
 
