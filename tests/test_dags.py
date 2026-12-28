@@ -25,8 +25,8 @@ class DagStructureTests(unittest.TestCase):
     def test_no_import_errors(self):
         self.assertEqual(self.bag.import_errors, {})
 
-    def test_one_dag_per_frequency(self):
-        self.assertEqual(set(self.bag.dag_ids), {"ine_mensual", "ine_trimestral", "mercado_anual"})
+    def test_one_dag_per_source_and_frequency(self):
+        self.assertEqual(set(self.bag.dag_ids), {"ine_mensual", "ine_trimestral", "istac_trimestral", "mercado_anual"})
 
     def test_task_chain(self):
         dag = self.bag.dags["ine_trimestral"]
@@ -43,9 +43,16 @@ class DagStructureTests(unittest.TestCase):
         self.assertEqual(dag.timetable._expression, "0 8 3 1 *")
 
     def test_schedules_in_madrid_time(self):
-        for dag_id in ("ine_mensual", "ine_trimestral", "mercado_anual"):
+        for dag_id in ("ine_mensual", "ine_trimestral", "istac_trimestral", "mercado_anual"):
             timetable = self.bag.dags[dag_id].timetable
             self.assertEqual(str(timetable._timezone.name), "Europe/Madrid")
+
+    def test_istac_checks_once_a_week_and_is_separate_from_ine(self):
+        dag = self.bag.dags["istac_trimestral"]
+        self.assertEqual(dag.timetable._expression, "0 10 * * 1")
+        self.assertEqual({t.task_id for t in dag.tasks}, {"fetch", "resumen", "hay_novedades", "anunciar"})
+        self.assertIn("istac", dag.tags)
+        self.assertNotIn("istac", self.bag.dags["ine_trimestral"].tags)
 
     def test_runs_only_inside_publication_windows(self):
         from datetime import datetime
