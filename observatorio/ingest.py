@@ -26,15 +26,15 @@ class Response:
     status: int = 200
 
 
-def download(url: str, *, attempts: int = 3, timeout: int = 30) -> Response:
+def download(url: str, *, attempts: int = 3, timeout: int = 30, user_agent: str | None = None) -> Response:
     """Reintenta errores transitorios. No reintenta 4xx salvo 429."""
     if attempts < 1:
         raise ValueError("attempts debe ser positivo")
     for attempt in range(attempts):
         try:
             request = Request(url, headers={
-                "User-Agent": f"ObservatorioEconomico/{__version__}",
-                "Accept": "application/json",
+                "User-Agent": user_agent or f"ObservatorioEconomico/{__version__}",
+                "Accept": "application/json" if user_agent is None else "*/*",
                 "Accept-Encoding": "identity",
             })
             with urlopen(request, timeout=timeout) as response:

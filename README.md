@@ -86,6 +86,7 @@ Los DAG nacen pausados. Actívalos en la interfaz o lanza uno a mano con `docker
 | --- | --- | --- |
 | `ine_mensual` | IPC nacional y por CCAA | 10:00, días 10-20 de cada mes |
 | `ine_trimestral` | IPV por CCAA | 10:00, días 1-15 de marzo, junio, septiembre y diciembre |
+| `mercado_anual` | Precios bursátiles e informe | 8:00, 3 de enero |
 
 ```
 fetch (una tarea por tabla) → resumen → hay_novedades → anunciar ⇒ Asset observatorio_raw_<dag>
@@ -104,6 +105,33 @@ Decisiones:
 El `docker-compose.yaml` es solo para desarrollo local: no pide login y publica el puerto únicamente en `127.0.0.1`.
 
 Comprobado en un entorno sin acceso al INE (respuesta simulada): dos ejecuciones seguidas de `ine_trimestral` con Airflow 3.4.1. La primera guarda la tabla y emite el Asset; la segunda registra «sin cambios» y omite `anunciar`. `tests/test_dags.py` valida la estructura de los DAG cuando Airflow está instalado; sin Airflow se omite.
+
+## Mercado bursátil
+
+Módulo aparte del catálogo oficial (`observatorio/mercado.py`, `config/mercado.toml`). Responde a una pregunta: ¿qué habría pasado comprando cada enero la acción del índice que más subió el año anterior? La aplica al S&P 500 y al IBEX 35, y compara los dos índices en euros.
+
+```powershell
+python -m observatorio.mercado descargar   # unos 775 símbolos; si se corta, repetir y continúa
+python -m observatorio.mercado informe     # imprime la ruta de la página HTML
+```
+
+Opciones: `descargar --hasta 2026-12-31`, `informe --desde 2012`. Por defecto se descarga hasta ayer y se analiza desde 2007. Con otra fecha final se descarga todo de nuevo, porque los cierres ajustados cambian con cada dividendo. En Airflow, el DAG `mercado_anual` hace los dos pasos cada 3 de enero.
+
+| Dato | Fuente |
+| --- | --- |
+| Precios ajustados por dividendos y desdobles | Yahoo Finance (API no documentada) |
+| Miembros del S&P 500 en cada fecha | [fja05680/sp500](https://github.com/fja05680/sp500), licencia MIT |
+| Miembros del IBEX 35 en cada fecha | [Altas y bajas publicadas por BME](https://www.bolsasymercados.es/dam/descargas/indices/composicion-ibex-35-es-en.pdf), en `config/ibex35_cambios.csv` |
+
+Decisiones:
+
+- **Composición de cada momento, no la actual.** Usar los miembros de hoy metería en el pasado a empresas que entraron en el índice precisamente por haber subido mucho.
+- **El IBEX se reconstruye hacia atrás.** El PDF de BME no conserva en texto si cada código entra o sale, pero desde la composición actual solo hay una lectura posible. Una prueba comprueba que el índice se mantiene entre 33 y 36 valores desde 1991. Al cambiar el índice, añadir una fila al CSV y actualizar `actuales`.
+- **Símbolos reutilizados.** Si una empresa fue absorbida o quebró, no se le buscan precios: su código puede ser hoy de otra. Los cambios de código sí se siguen (`FB` a `META`).
+- **Sesgo de supervivencia sin resolver.** Yahoo no conserva las empresas que dejaron de cotizar. Ya se sabe que faltarán al menos 134 de 500 miembros del S&P 500 a finales de 2007 y 9 de 503 a finales de 2025. El informe muestra la cobertura de cada año. Para eliminarlo haría falta una fuente de pago con valores excluidos.
+- **Solo uso personal.** Los precios y el informe quedan en `data/`, fuera de Git. Antes de publicar algo en la web hay que revisar las condiciones de Yahoo o cambiar de fuente.
+
+Aquí no entra ningún dato de la cartera personal: eso sigue en Portfolio Lab.
 
 ## Integración continua
 

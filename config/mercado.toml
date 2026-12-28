@@ -1,0 +1,55 @@
+schema_version = 1
+
+# Mercados bursátiles. Fuente NO oficial (Yahoo Finance): uso personal, no se
+# redistribuyen los precios. Ver README, «Mercado bursátil».
+
+[precios]
+# Un año antes del primer ranking: el de 2006 necesita el cierre de 2005.
+desde = "2005-12-01"
+pausa_segundos = 0.5
+
+[sp500]
+nombre = "S&P 500"
+mercado = "sp500"
+moneda = "USD"
+# Índice con dividendos reinvertidos, para comparar con cierres ajustados.
+referencia = "^SP500TR"
+referencia_nota = "S&P 500 Total Return"
+componentes_url = "https://raw.githubusercontent.com/fja05680/sp500/master/S%26P%20500%20Ticker%20Intervals.csv"
+cambios_url = "https://raw.githubusercontent.com/fja05680/sp500/master/inputs/sp500_changes.csv"
+
+[ibex35]
+nombre = "IBEX 35"
+mercado = "ibex35"
+moneda = "EUR"
+# Yahoo no ofrece el IBEX 35 con Dividendos. Se usa un fondo cotizado que lo
+# replica, con dividendos en el cierre ajustado: incluye su comisión.
+referencia = "LYXIB.MC"
+referencia_nota = "ETF Amundi IBEX 35, con dividendos y descontada su comisión"
+# Composición vigente desde el 21/12/2026. La histórica se reconstruye hacia
+# atrás con ibex35_cambios.csv, transcrito del PDF de BME:
+# https://www.bolsasymercados.es/dam/descargas/indices/composicion-ibex-35-es-en.pdf
+vigente_desde = "2026-12-21"
+actuales = [
+  "ACS", "ACX", "AENA", "AMS", "ANA", "BBVA", "BKT", "CABK", "CLNX", "COL",
+  "ELE", "ENG", "FDR", "FER", "GRF", "IAG", "IBE", "IDR", "ITX", "LOG",
+  "MAP", "MRL", "MTS", "NTGY", "PUIG", "RED", "REP", "ROVI", "SAB", "SAN",
+  "SCYR", "SLR", "TEF", "TRE", "UNI",
+]
+
+# Cambios de código de la misma empresa: código antiguo -> actual.
+[ibex35.renombrados]
+REE = "RED"
+GAS = "NTGY"
+GAM = "SGRE"
+SYV = "SCYR"
+CRI = "CABK"
+EVA = "EBRO"
+A3TV = "A3M"
+SCH = "SAN"
+BBV = "BBVA"
+
+[divisa]
+# Dólares por euro. Para ver el S&P 500 como lo ve un inversor en euros sin
+# cobertura de divisa.
+simbolo = "EURUSD=X"
